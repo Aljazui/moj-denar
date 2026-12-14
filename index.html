@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="sl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Moj denar</title>
+<meta name="description" content="Mobilna aplikacija za sledenje mesečnim prilivom in odlivom. Transakcije vneseš ročno ali uvoziš izpisek banke (CSV) oziroma prilepiš obvestila banke, aplikacija pa jih po tvojih pravilih samodejno razvrsti v kategorije. Prikazuje saldo meseca, porabo po kategorijah in pregled zadnjih šestih mesecev. Podobno kot osebni proračun ali beležka stroškov.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#06222e">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Moj denar">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--card:light-dark(#fff,#0d3242);--ink:light-dark(#06222e,#e6f4f9);--mute:light-dark(#4b6874,#94b4c1);--line:light-dark(#c3dfe9,#1d4a5c);--acc:#ff2e7e;--in:light-dark(#0b7a5a,#4fd1a5);--out:light-dark(#06222e,#e6f4f9)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+h1,h2,.num{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.05;margin:0}
+h2{font-size:20px;margin:28px 0 12px}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;min-height:44px;border-radius:12px;padding:0 14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{font-size:16px;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
+.wrap{max-width:720px;margin:0 auto;padding:0 16px}
+header{background:var(--ink);color:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 0 26px}
+header .wrap{display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.mon{display:flex;align-items:center;gap:2px}
+.mon b{font:600 18px "Space Grotesk",sans-serif;min-width:9.5em;text-align:center}
+.mon button{color:inherit;font-size:22px;padding:0 12px}
+.ghost{border:1.5px solid currentColor;color:inherit;font-weight:500}
+.bal small{display:block;opacity:.75;font-size:14px}
+.bal .num{font-size:clamp(40px,11vw,52px);margin-top:4px}
+.io{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.io>div{background:color-mix(in srgb,var(--bg) 12%,transparent);border-radius:14px;padding:10px 14px}
+.io small{opacity:.75;font-size:13px}.io .num{font-size:22px;margin-top:2px}
+.io .p{color:#7ef0c5}
+.card{background:var(--card);border-radius:18px;padding:16px;border:1px solid var(--line)}
+.bars{display:flex;flex-direction:column;gap:12px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline;width:100%;text-align:left;padding:0;min-height:0;border-radius:0}
+.bar span:first-child{display:flex;align-items:center;gap:8px;font-weight:500}
+.bar i{width:10px;height:10px;border-radius:3px;flex:none}
+.bar .track{grid-column:1/-1;height:10px;border-radius:5px;background:var(--line);overflow:hidden}
+.bar .track b{display:block;height:100%;border-radius:5px}
+.bar em{font-style:normal;color:var(--mute);font-size:13px}
+.hist{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:end;height:150px}
+.hist div{display:flex;flex-direction:column;align-items:center;gap:4px;height:100%;justify-content:flex-end}
+.hist .pair{display:flex;gap:3px;align-items:flex-end;height:110px;width:100%;justify-content:center}
+.hist .pair b{width:40%;max-width:18px;border-radius:4px 4px 0 0;min-height:2px}
+.hist small{font-size:13px;color:var(--mute)}
+.hist .cur small{color:var(--ink);font-weight:600}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--mute);margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+.tx{display:flex;flex-direction:column}
+.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);text-align:left;width:100%;border-radius:0;min-height:60px}
+.row:last-child{border-bottom:0}
+.dot{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font:600 15px "Space Grotesk",sans-serif;color:#fff}
+.row .d{overflow:hidden}
+.row .d b{display:block;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .d small{color:var(--mute);font-size:13px}
+.row .a{font:600 16px "Space Grotesk",sans-serif;white-space:nowrap}
+.row .a.p{color:var(--in)}
+.day{font-size:13px;color:var(--mute);margin:16px 4px 2px;font-weight:600}
+.tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.tools input{flex:1 1 180px}
+.chip{background:var(--card);border:1.5px solid var(--line);font-size:14px;min-height:36px;padding:0 12px;border-radius:99px;display:inline-flex;align-items:center;gap:6px}
+.chip.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.empty{text-align:center;color:var(--mute);padding:28px 8px}
+.empty .btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}
+.pri{background:var(--acc);color:#fff;font-weight:600}
+.sec{background:var(--card);border:1.5px solid var(--line);font-weight:500}
+.dang{color:var(--acc);font-weight:600}
+nav{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav .wrap{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center}
+nav button{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:12px;color:var(--mute);min-height:60px;padding:6px 0}
+nav button svg{width:24px;height:24px}
+nav button.on{color:var(--ink);font-weight:600}
+nav .add{width:56px;height:56px;border-radius:18px;background:var(--acc);color:#fff;margin:-22px auto 0;display:grid;place-items:center;padding:0;box-shadow:0 6px 18px #ff2e7e55}
+nav .add svg{width:28px;height:28px}
+dialog{border:0;padding:0;background:var(--card);color:var(--ink);border-radius:22px 22px 0 0;width:100%;max-width:720px;margin:auto auto 0;max-height:92vh;overflow:auto}
+dialog::backdrop{background:#06222e99}
+dialog form,dialog .in{padding:20px 18px calc(20px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+dialog h2{margin:0 0 4px}
+label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500;color:var(--mute)}
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--bg);border-radius:14px;padding:4px}
+.seg button{font-weight:600;border-radius:10px}
+.seg button.on{background:var(--card);box-shadow:0 1px 4px #0002}
+.seg button.on.o{color:var(--acc)}.seg button.on.i{color:var(--in)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:4px}
+.acts .pri{flex:1 1 auto}
+.hint{font-size:13px;color:var(--mute);margin:0}
+.learn{background:var(--bg);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.learn label{flex-direction:row;align-items:center;gap:10px;color:var(--ink)}
+.learn input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--acc)}
+.auto{font-size:13px;color:var(--acc);font-weight:600}
+.rule{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.rule:last-child{border:0}
+.rule code{font:500 15px Inter,sans-serif;background:var(--bg);padding:4px 8px;border-radius:8px;overflow-wrap:anywhere}
+.rule .x{min-width:44px;color:var(--mute);font-size:20px;padding:0}
+.cats{display:flex;flex-wrap:wrap;gap:8px}
+.addrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;margin-top:12px}
+@media(max-width:420px){.addrow{grid-template-columns:1fr 1fr}.addrow button{grid-column:1/-1}}
+.prev{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:0 10px}
+.prev .row{min-height:48px;padding:8px 2px}
+.prev .dot{width:28px;height:28px;font-size:13px;border-radius:8px}
+#toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 6px 6px 16px;display:none;align-items:center;gap:8px;z-index:20;max-width:calc(100% - 32px);font-size:15px}
+#toast.show{display:flex}
+#toast button{color:var(--acc);font-weight:600}
+.sync{font-size:12px;opacity:.7}
+section[hidden]{display:none}
+@media(prefers-reduced-motion:no-preference){.track b{transition:width .4s}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top">
+    <div class="mon"><button id="prev" aria-label="Prejšnji mesec">‹</button><b id="mname"></b><button id="next" aria-label="Naslednji mesec">›</button></div>
+    <button class="ghost" id="imp">Uvozi</button>
+  </div>
+  <div class="bal"><small>Saldo meseca</small><div class="num" id="bal">0 €</div></div>
+  <div class="io"><div><small>Prilivi</small><div class="num p" id="tin">0 €</div></div><div><small>Odlivi</small><div class="num" id="tout">0 €</div></div></div>
+  <div class="sync" id="sync">Podatki so shranjeni na tej napravi</div>
+</div></header>
+
+<main class="wrap">
+  <section id="v-pregled">
+    <h2>Kam gre denar</h2>
+    <div class="card"><div class="bars" id="catbars"></div></div>
+    <h2>Od kod pride</h2>
+    <div class="card"><div class="bars" id="inbars"></div></div>
+    <h2>Zadnjih 6 mesecev</h2>
+    <div class="card"><div class="hist" id="hist"></div><div class="legend"><span><i style="background:var(--in)"></i>Prilivi</span><span><i style="background:var(--acc)"></i>Odlivi</span></div></div>
+  </section>
+
+  <section id="v-tx" hidden>
+    <h2>Transakcije</h2>
+    <div class="tools"><input id="q" type="search" placeholder="Išči po opisu" aria-label="Išči"></div>
+    <div class="tools" id="fchips"></div>
+    <div class="card tx" id="txlist"></div>
+  </section>
+
+  <section id="v-pravila" hidden>
+    <h2>Pravila za samodejno razvrščanje</h2>
+    <p class="hint">Če opis transakcije vsebuje besedo, gre transakcija v izbrano kategorijo. Velike črke in šumniki niso pomembni. Pravila se preverjajo od vrha navzdol.</p>
+    <div class="card" style="margin-top:12px"><div id="rules"></div>
+      <form class="addrow" id="ruleform"><input id="rkw" placeholder="Beseda, npr. mercator" required aria-label="Ključna beseda"><select id="rcat" aria-label="Kategorija"></select><button class="pri">Dodaj</button></form>
+    </div>
+    <div class="acts" style="justify-content:flex-start;margin-top:12px"><button class="sec" id="reapply">Ponovno razvrsti vse transakcije</button></div>
+    <h2>Kategorije</h2>
+    <div class="card"><div class="cats" id="cats"></div>
+      <form class="addrow" id="catform"><input id="cname" placeholder="Nova kategorija" required aria-label="Ime kategorije"><select id="ctype" aria-label="Vrsta"><option value="out">Odliv</option><option value="in">Priliv</option></select><button class="pri">Dodaj</button></form>
+    </div>
+    <h2>Podatki in naprava</h2>
+    <div class="card" style="display:flex;flex-direction:column;gap:10px">
+      <p class="hint" id="pstat">Podatki so shranjeni samo na tej napravi. Občasno naredi varnostno kopijo.</p>
+      <div class="acts" style="justify-content:flex-start">
+        <button class="pri" id="binstall" hidden>Namesti aplikacijo</button>
+        <button class="sec" id="bexp">Varnostna kopija (JSON)</button>
+        <button class="sec" id="bcsv">Izvozi CSV</button>
+        <label class="sec" style="display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:12px;color:var(--ink);font-size:16px;cursor:pointer">Obnovi iz kopije<input type="file" id="bimp" accept=".json,application/json" hidden></label>
+      </div>
+      <p class="hint" id="ioshint" hidden>Na iPhonu: v Safariju tapni Deli → Dodaj na začetni zaslon.</p>
+    </div>
+  </section>
+</main>
+
+<nav><div class="wrap">
+  <button data-v="pregled" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Pregled</button>
+  <button data-v="tx"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Transakcije</button>
+  <button class="add" id="addbtn" aria-label="Dodaj transakcijo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button data-v="pravila"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2 8 12.7 4 8.8l5.5-.8z"/></svg>Pravila</button>
+</div></nav>
+
+<dialog id="dtx"><form id="txform" method="dialog">
+  <h2 id="dtitle">Nova transakcija</h2>
+  <div class="seg"><button type="button" class="o on" data-s="-1">Odliv</button><button type="button" class="i" data-s="1">Priliv</button></div>
+  <label>Znesek (€)<input id="famt" inputmode="decimal" placeholder="0,00" required autocomplete="off"></label>
+  <label>Opis<input id="fdesc" placeholder="npr. Mercator Šiška" required autocomplete="off"></label>
+  <div class="two"><label>Datum<input id="fdate" type="date" required></label><label>Kategorija <span class="auto" id="fauto"></span><select id="fcat"></select></label></div>
+  <div class="learn" id="learn" hidden>
+    <label><input type="checkbox" id="lon" checked>Odslej vedno razvrsti tako</label>
+    <input id="lkw" aria-label="Beseda za pravilo">
+    <p class="hint">Novo pravilo: če opis vsebuje to besedo, gre v izbrano kategorijo.</p>
+  </div>
+  <div class="acts"><button type="button" class="dang" id="fdel" hidden>Izbriši</button><button type="button" class="sec" id="fcancel">Prekliči</button><button class="pri">Shrani</button></div>
+</form></dialog>
+
+<dialog id="dimp"><div class="in">
+  <h2>Uvoz transakcij</h2>
+  <p class="hint">Izvozi promet iz spletne banke kot CSV (NLB Klik, OTP, Revolut, N26 …) in ga izberi spodaj. Lahko pa prilepiš besedilo SMS ali e-poštnih obvestil banke, eno na vrstico. Vsaka transakcija se samodejno razvrsti po tvojih pravilih; podvojene se preskočijo.</p>
+  <label>Datoteka CSV<input type="file" id="ifile" accept=".csv,.txt,text/csv,text/plain"></label>
+  <label>ali prilepi besedilo<textarea id="itext" rows="5" placeholder="Placilo s kartico 23,45 EUR MERCATOR LJUBLJANA 12.12.2026"></textarea></label>
+  <div class="acts"><button class="sec" id="iread">Preberi</button></div>
+  <p class="hint" id="istat"></p>
+  <div class="prev" id="iprev" hidden></div>
+  <div class="acts"><button class="sec" id="icancel">Zapri</button><button class="pri" id="igo" hidden>Uvozi</button></div>
+</div></dialog>
+
+<div id="toast" role="status"><span id="tmsg"></span><button id="tundo" hidden>Razveljavi</button></div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const eur=new Intl.NumberFormat('sl-SI',{style:'currency',currency:'EUR'});
+const money=n=>eur.format(n);
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+const MN=['januar','februar','marec','april','maj','junij','julij','avgust','september','oktober','november','december'];
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+const rid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+const hash=s=>{let h=5381;for(const c of s)h=(h*33^c.charCodeAt(0))>>>0;return h.toString(36)};
+const COLORS=['#ff2e7e','#0f8fbf','#f5a524','#7c5cff','#13a37b','#e4572e','#2bb3c0','#b84fd6','#5f7f8c','#d4b000','#3a6df0','#9a6b4b','#0b7a5a','#64748b'];
+
+const DEFCFG={cats:[
+ {id:'placa',name:'Plača',type:'in'},{id:'prilivi',name:'Drugi prilivi',type:'in'},
+ {id:'hrana',name:'Hrana in trgovina',type:'out'},{id:'rest',name:'Restavracije',type:'out'},
+ {id:'stan',name:'Stanovanje',type:'out'},{id:'polo',name:'Položnice',type:'out'},
+ {id:'prev',name:'Prevoz in gorivo',type:'out'},{id:'zdr',name:'Zdravje',type:'out'},
+ {id:'zab',name:'Prosti čas',type:'out'},{id:'nar',name:'Naročnine',type:'out'},
+ {id:'obl',name:'Oblačila',type:'out'},{id:'var',name:'Varčevanje',type:'out'},
+ {id:'ost',name:'Ostalo',type:'out'}].map((c,i)=>({...c,color:COLORS[i%COLORS.length]})),
+ rules:[['placa','placa'],['osebni dohodek','placa'],['mercator','hrana'],['spar','hrana'],['hofer','hrana'],['lidl','hrana'],['tus ','hrana'],['eurospin','hrana'],['wolt','rest'],['glovo','rest'],['najemnina','stan'],['elektro','polo'],['energetika','polo'],['telekom','polo'],['a1 slovenija','polo'],['petrol','prev'],['omv','prev'],['mol ','prev'],['lpp','prev'],['lekarna','zdr'],['netflix','nar'],['spotify','nar'],['zara','obl']].map(([kw,cat])=>({id:rid(),kw,cat}))};
+
+let TX={},CFG=null,month=today().slice(0,7),view='pregled',filter='',fcat='';
+let db=null,uid=null,live=false;
+
+/* ---------- storage ---------- */
+const LS={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+TX=LS.get('md.tx')||{};CFG=LS.get('md.cfg')||structuredClone(DEFCFG);
+const txPath=id=>`data/users/${uid}/${id}`;
+const cfgPath=()=>`data/users/${uid}/lists/meta/config`;
+function saveTx(t){TX[t.id]=t;if(live)db.doc(txPath(t.id)).set(t).catch(err);else LS.set('md.tx',TX)}
+function delTx(id){delete TX[id];if(live)db.doc(txPath(id)).delete().catch(err);else LS.set('md.tx',TX)}
+function saveCfg(){if(live)db.doc(cfgPath()).set(CFG).catch(err);else LS.set('md.cfg',CFG)}
+function err(e){toast('Shranjevanje ni uspelo. Poskusi znova.');console.error(e)}
+
+/* ---------- categorizing ---------- */
+const cat=id=>CFG.cats.find(c=>c.id===id)||{id,name:'Ostalo',color:'#64748b',type:'out'};
+function auto(desc,amt){
+  const d=' '+norm(desc)+' ';
+  for(const r of CFG.rules){const k=norm(r.kw);if(k.trim()&&d.includes(k)&&CFG.cats.some(c=>c.id===r.cat))return {cat:r.cat,rule:r}}
+  const fb=CFG.cats.find(c=>c.type===(amt>0?'in':'out')&&/drug|ostal/i.test(c.name))||CFG.cats.find(c=>c.type===(amt>0?'in':'out'));
+  return {cat:fb?fb.id:'ost',rule:null};
+}
+function guessKw(desc){
+  const w=norm(desc).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>2&&!/^(placilo|kartico|kartica|nakup|nakazilo|trajni|nalog|sepa|eur|pos|bankomat|ljubljana|maribor|celje|kranj|koper|d\.?o\.?o|doo|dd|\d+)$/.test(x));
+  return w[0]||norm(desc).trim().split(/\s+/)[0]||'';
+}
+
+/* ---------- render ---------- */
+function monthTx(m){return Object.values(TX).filter(t=>t.date&&t.date.slice(0,7)===m)}
+function sums(list){let i=0,o=0;for(const t of list)t.amount>0?i+=t.amount:o-=t.amount;return {i,o}}
+function mlabel(m){const [y,mm]=m.split('-');return MN[+mm-1]+' '+y}
+function shift(m,n){let [y,mm]=m.split('-').map(Number);mm+=n;while(mm<1){mm+=12;y--}while(mm>12){mm-=12;y++}return `${y}-${pad(mm)}`}
+
+function bars(list,sign,el){
+  const by={};for(const t of list)if(Math.sign(t.amount)===sign)by[t.cat]=(by[t.cat]||0)+Math.abs(t.amount);
+  const rows=Object.entries(by).sort((a,b)=>b[1]-a[1]);const tot=rows.reduce((s,r)=>s+r[1],0);const max=rows[0]?.[1]||1;
+  el.innerHTML=rows.length?rows.map(([id,v])=>{const c=cat(id);return `<button class="bar" data-cat="${esc(id)}"><span><i style="background:${esc(c.color)}"></i>${esc(c.name)}</span><span class="num">${money(v)}</span><span class="track"><b style="width:${(v/max*100).toFixed(1)}%;background:${esc(c.color)}"></b></span><em>${Math.round(v/tot*100)} % ${sign<0?'odlivov':'prilivov'}</em></button>`}).join(''):`<p class="empty" style="padding:8px">${sign<0?'Ta mesec še ni odlivov.':'Ta mesec še ni prilivov.'}</p>`;
+}
+
+function render(){
+  const list=monthTx(month),s=sums(list);
+  $('#mname').textContent=mlabel(month);
+  $('#bal').textContent=money(s.i-s.o);$('#tin').textContent=money(s.i);$('#tout').textContent=money(s.o);
+  bars(list,-1,$('#catbars'));bars(list,1,$('#inbars'));
+  const ms=[5,4,3,2,1,0].map(n=>shift(month,-n)),ss=ms.map(m=>sums(monthTx(m))),mx=Math.max(1,...ss.flatMap(x=>[x.i,x.o]));
+  $('#hist').innerHTML=ms.map((m,k)=>`<div class="${m===month?'cur':''}"><span class="pair"><b style="height:${ss[k].i/mx*100}%;background:var(--in)" title="Prilivi ${money(ss[k].i)}"></b><b style="height:${ss[k].o/mx*100}%;background:var(--acc)" title="Odlivi ${money(ss[k].o)}"></b></span><small>${MN[+m.slice(5)-1].slice(0,3)}</small></div>`).join('');
+  renderTx(list);renderRules();
+}
+
+function renderTx(list){
+  const used=[...new Set(list.map(t=>t.cat))];
+  $('#fchips').innerHTML=used.length?[`<button class="chip ${fcat?'':'on'}" data-f="">Vse</button>`,...used.map(id=>`<button class="chip ${fcat===id?'on':''}" data-f="${esc(id)}"><i style="width:8px;height:8px;border-radius:2px;background:${esc(cat(id).color)}"></i>${esc(cat(id).name)}</button>`)].join(''):'';
+  const q=norm(filter);
+  const rows=list.filter(t=>(!fcat||t.cat===fcat)&&(!q||norm(t.desc).includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||(b.t||0)-(a.t||0));
+  if(!Object.keys(TX).length){$('#txlist').innerHTML=`<div class="empty"><b>Še ni transakcij.</b><br>Dodaj prvo s tipko +, uvozi izpisek banke ali si oglej primer.<div class="btns"><button class="pri" data-act="imp">Uvozi izpisek</button><button class="sec" data-act="demo">Naloži primer podatkov</button></div></div>`;return}
+  if(!rows.length){$('#txlist').innerHTML=`<p class="empty">Ni transakcij za ta izbor.</p>`;return}
+  let last='',h='';
+  for(const t of rows){
+    if(t.date!==last){last=t.date;const d=new Date(t.date+'T12:00');h+=`<div class="day">${d.toLocaleDateString('sl-SI',{weekday:'long',day:'numeric',month:'long'})}</div>`}
+    const c=cat(t.cat);
+    h+=`<button class="row" data-id="${esc(t.id)}"><span class="dot" style="background:${esc(c.color)}">${esc(c.name[0])}</span><span class="d"><b>${esc(t.desc)}</b><small>${esc(c.name)}${t.src==='uvoz'?' · uvoženo':''}</small></span><span class="a ${t.amount>0?'p':''}">${t.amount>0?'+':''}${money(t.amount)}</span></button>`;
+  }
+  $('#txlist').innerHTML=h;
+}
+
+function catOpts(sel,type){
+  const g=(tp,l)=>`<optgroup label="${l}">`+CFG.cats.filter(c=>c.type===tp).map(c=>`<option value="${esc(c.id)}" ${c.id===sel?'selected':''}>${esc(c.name)}</option>`).join('')+'</optgroup>';
+  return type==='in'?g('in','Prilivi')+g('out','Odlivi'):g('out','Odlivi')+g('in','Prilivi');
+}
+function renderRules(){
+  $('#rules').innerHTML=CFG.rules.length?CFG.rules.map((r,i)=>`<div class="rule"><code>${esc(r.kw.trim())}</code><span style="display:flex;align-items:center;gap:6px;font-size:14px"><i style="width:10px;height:10px;border-radius:3px;background:${esc(cat(r.cat).color)}"></i>${esc(cat(r.cat).name)}</span><button class="x" data-rdel="${i}" aria-label="Izbriši pravilo">×</button></div>`).join(''):'<p class="hint">Še ni pravil.</p>';
+  const cur=$('#rcat').value;$('#rcat').innerHTML=catOpts(cur||'hrana','out');
+  $('#cats').innerHTML=CFG.cats.map((c,i)=>`<span class="chip"><i style="width:10px;height:10px;border-radius:3px;background:${esc(c.color)}"></i>${esc(c.name)} <small style="color:var(--mute)">${c.type==='in'?'priliv':'odliv'}</small><button class="x" data-cdel="${i}" aria-label="Izbriši kategorijo ${esc(c.name)}" style="min-height:28px;padding:0 4px;color:var(--mute)">×</button></span>`).join('');
+}
+
+function show(v){view=v;for(const s of document.querySelectorAll('main section'))s.hidden=s.id!=='v-'+v;for(const b of document.querySelectorAll('nav [data-v]'))b.classList.toggle('on',b.dataset.v===v);scrollTo(0,0)}
+
+/* ---------- toast ---------- */
+let tt,undoFn=null;
+function toast(m,undo,lab){$('#tmsg').textContent=m;$('#tundo').textContent=lab||'Razveljavi';undoFn=undo||null;$('#tundo').hidden=!undo;$('#toast').classList.add('show');clearTimeout(tt);tt=setTimeout(()=>$('#toast').classList.remove('show'),5000)}
+$('#tundo').onclick=()=>{undoFn&&undoFn();$('#toast').classList.remove('show')};
+
+/* ---------- add / edit ---------- */
+let editing=null,sign=-1,catTouched=false,origCat=null;
+function setSign(s){sign=s;for(const b of document.querySelectorAll('.seg button'))b.classList.toggle('on',+b.dataset.s===s)}
+function openTx(t){
+  editing=t||null;catTouched=!!t;origCat=t?t.cat:null;
+  $('#dtitle').textContent=t?'Uredi transakcijo':'Nova transakcija';
+  setSign(t?Math.sign(t.amount)||-1:-1);
+  $('#famt').value=t?String(Math.abs(t.amount).toFixed(2)).replace('.',','):'';
+  $('#fdesc').value=t?t.desc:'';
+  $('#fdate').value=t?t.date:(month===today().slice(0,7)?today():month+'-01');
+  $('#fcat').innerHTML=catOpts(t?t.cat:auto('',sign).cat,sign>0?'in':'out');
+  $('#fdel').hidden=!t;$('#learn').hidden=true;$('#fauto').textContent='';
+  $('#dtx').showModal();if(!t)setTimeout(()=>$('#famt').focus(),50);
+}
+function suggest(){
+  if(catTouched)return;
+  const a=auto($('#fdesc').value,sign);$('#fcat').innerHTML=catOpts(a.cat,sign>0?'in':'out');
+  $('#fauto').textContent=a.rule&&$('#fdesc').value?'samodejno':'';
+}
+function learnBox(){
+  const desc=$('#fdesc').value,c=$('#fcat').value,a=auto(desc,sign);
+  const need=desc.trim()&&a.cat!==c;
+  $('#learn').hidden=!need;if(need&&!$('#lkw').dataset.touched)$('#lkw').value=guessKw(desc);
+}
+for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>{setSign(+b.dataset.s);if(!catTouched)suggest();else $('#fcat').innerHTML=catOpts($('#fcat').value,sign>0?'in':'out')};
+$('#fdesc').oninput=()=>{suggest();if(catTouched)learnBox()};
+$('#fcat').onchange=()=>{catTouched=true;$('#fauto').textContent='';learnBox()};
+$('#lkw').oninput=e=>e.target.dataset.touched='1';
+$('#fcancel').onclick=()=>$('#dtx').close();
+$('#fdel').onclick=()=>{const t=editing;delTx(t.id);$('#dtx').close();render();toast('Transakcija izbrisana',()=>{saveTx(t);render()})};
+$('#txform').onsubmit=e=>{
+  e.preventDefault();
+  const amt=parseNum($('#famt').value);if(!amt){$('#famt').focus();return}
+  const t={...(editing||{}),id:editing?editing.id:rid(),date:$('#fdate').value||today(),amount:Math.abs(amt)*sign,desc:$('#fdesc').value.trim(),cat:$('#fcat').value,src:editing?.src||'rocno',t:editing?.t||Date.now()};
+  if(!$('#learn').hidden&&$('#lon').checked&&$('#lkw').value.trim()){CFG.rules.unshift({id:rid(),kw:$('#lkw').value.trim(),cat:t.cat});saveCfg();toast(`Novo pravilo: »${$('#lkw').value.trim()}« → ${cat(t.cat).name}`)}
+  saveTx(t);$('#dtx').close();delete $('#lkw').dataset.touched;
+  if(t.date.slice(0,7)!==month)month=t.date.slice(0,7);
+  render();
+};
+
+/* ---------- import ---------- */
+function parseNum(s){
+  s=String(s||'').replace(/[€\s ]|EUR/gi,'');if(!s)return 0;
+  let neg=/^-|-$|^\(.*\)$/.test(s);s=s.replace(/[-()+]/g,'');
+  const lc=s.lastIndexOf(','),ld=s.lastIndexOf('.');
+  if(lc>ld)s=s.replace(/\./g,'').replace(',','.');else s=s.replace(/,/g,'');
+  const n=parseFloat(s);return isNaN(n)?0:(neg?-n:n);
+}
+function parseDate(s){
+  s=String(s||'').trim();let m;
+  if(m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})/))return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  if(m=s.match(/(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})/)){let y=m[3].length===2?'20'+m[3]:m[3];return `${y}-${pad(m[2])}-${pad(m[1])}`}
+  return '';
+}
+function splitCsv(text){
+  const first=text.split(/\r?\n/).find(l=>l.trim())||'';
+  const d=[';','\t',','].map(c=>[c,first.split(c).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<text.length;i++){const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+    else if(c==='"')q=true;else if(c===d){row.push(cur);cur=''}else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=c}
+  if(cur||row.length){row.push(cur);rows.push(row)}
+  return rows.filter(r=>r.some(x=>x.trim()));
+}
+function fromCsv(text){
+  const rows=splitCsv(text);
+  const hi=rows.findIndex(r=>r.some(c=>/datum|date/i.test(c))&&r.length>2);if(hi<0)return null;
+  const H=rows[hi].map(norm);const f=re=>H.findIndex(h=>re.test(h));
+  const di=(()=>{const a=f(/datum knjizenja|knjizen|completed|booking/);return a>=0?a:f(/datum|date|valuta/)})();
+  const ai=f(/^znesek|amount|^vrednost|znesek v eur/),bi=f(/breme|odliv|debit|izplac/),ci=f(/dobro|priliv|credit|vplac/);
+  const descI=H.map((h,i)=>/opis|namen|prejemnik|placnik|description|naziv|partner|merchant|payee|referenc|counterpart|ime/.test(h)&&!/datum|iban|racun|bic|swift|koda/.test(h)?i:-1).filter(i=>i>=0).slice(0,2);
+  if(di<0||(ai<0&&bi<0&&ci<0))return null;
+  const out=[];
+  for(const r of rows.slice(hi+1)){
+    const date=parseDate(r[di]);if(!date)continue;
+    let amt=ai>=0?parseNum(r[ai]):0;
+    if(ai<0||!amt){const b=bi>=0?Math.abs(parseNum(r[bi])):0,c=ci>=0?Math.abs(parseNum(r[ci])):0;amt=c-b}
+    if(!amt)continue;
+    const desc=descI.map(i=>(r[i]||'').trim()).filter(Boolean).join(' · ')||'Transakcija';
+    out.push({date,amount:Math.round(amt*100)/100,desc});
+  }
+  return out;
+}
+function fromLines(text){
+  const out=[];
+  for(const line of text.split(/\r?\n/)){
+    const l=line.trim();if(!l)continue;
+    const m=l.match(/([-+]?\d{1,3}(?:[.\s]\d{3})*,\d{2}|[-+]?\d+[.,]\d{2}|[-+]?\d+)\s*(?:EUR|€)/i)||l.match(/(?:EUR|€)\s*([-+]?\d[\d.,]*)/i);
+    if(!m)continue;
+    let amt=parseNum(m[1]);
+    const inc=/priliv|prejet|v dobro|odobritev|vplacil|nakazilo na vas|refund|vracil/i.test(norm(l))||/^\+/.test(m[1]);
+    amt=inc?Math.abs(amt):-Math.abs(amt);
+    const date=parseDate(l)||today();
+    let desc=l.replace(m[0],' ').replace(/\d{1,2}[.\/]\d{1,2}[.\/]\d{2,4}(\s+\d{1,2}:\d{2}(:\d{2})?)?/,' ').replace(/\b(placilo|plačilo|s kartico|kartico|transakcija|znesek|stanje|na racunu|na računu|odobreno|izvedeno|dne|ob)\b/gi,' ').replace(/\s+/g,' ').replace(/^[\s:,.-]+|[\s:,.-]+$/g,'');
+    out.push({date,amount:Math.round(amt*100)/100,desc:desc||'Transakcija'});
+  }
+  return out;
+}
+let pending=[];
+function readImport(text){
+  const list=(fromCsv(text)||fromLines(text)).map(t=>{const id='h'+hash(t.date+'|'+t.amount+'|'+norm(t.desc));return {...t,id,cat:auto(t.desc,t.amount).cat,src:'uvoz',t:Date.now()}});
+  const seen=new Set();pending=list.filter(t=>!TX[t.id]&&!seen.has(t.id)&&seen.add(t.id));
+  const dup=list.length-pending.length,ruled=pending.filter(t=>auto(t.desc,t.amount).rule).length;
+  $('#istat').textContent=list.length?`Najdenih ${list.length} transakcij, ${pending.length} novih${dup?`, ${dup} že obstaja`:''}. Po pravilih razvrščenih: ${ruled}, ostale gredo v »Ostalo« ali »Drugi prilivi«.`:'Ni bilo mogoče prebrati nobene transakcije. Preveri, ali ima datoteka stolpce z datumom in zneskom.';
+  $('#iprev').hidden=!pending.length;$('#igo').hidden=!pending.length;$('#igo').textContent=`Uvozi ${pending.length}`;
+  $('#iprev').innerHTML=pending.slice(0,60).map(t=>{const c=cat(t.cat);return `<div class="row"><span class="dot" style="background:${esc(c.color)}">${esc(c.name[0])}</span><span class="d"><b>${esc(t.desc)}</b><small>${esc(t.date.split('-').reverse().join('. '))} · ${esc(c.name)}</small></span><span class="a ${t.amount>0?'p':''}">${money(t.amount)}</span></div>`}).join('');
+}
+$('#imp').onclick=()=>openImp();
+function openImp(){$('#itext').value='';$('#ifile').value='';$('#istat').textContent='';$('#iprev').hidden=true;$('#igo').hidden=true;$('#dimp').showModal()}
+$('#ifile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1250').decode(buf);readImport(t)};
+$('#iread').onclick=()=>readImport($('#itext').value);
+$('#icancel').onclick=()=>$('#dimp').close();
+$('#igo').onclick=()=>{const n=pending.length;for(const t of pending)saveTx(t);const ms=pending.map(t=>t.date.slice(0,7)).sort();if(ms.length)month=ms[ms.length-1];pending=[];$('#dimp').close();render();show('tx');toast(`Uvoženih ${n} transakcij`)};
+
+/* ---------- rules & categories ---------- */
+$('#ruleform').onsubmit=e=>{e.preventDefault();const kw=$('#rkw').value.trim();if(!kw)return;CFG.rules.unshift({id:rid(),kw,cat:$('#rcat').value});$('#rkw').value='';saveCfg();renderRules()};
+$('#rules').onclick=e=>{const b=e.target.closest('[data-rdel]');if(!b)return;const i=+b.dataset.rdel,r=CFG.rules[i];CFG.rules.splice(i,1);saveCfg();renderRules();toast('Pravilo izbrisano',()=>{CFG.rules.splice(i,0,r);saveCfg();renderRules()})};
+$('#catform').onsubmit=e=>{e.preventDefault();const name=$('#cname').value.trim();if(!name)return;CFG.cats.push({id:rid(),name,type:$('#ctype').value,color:COLORS[CFG.cats.length%COLORS.length]});$('#cname').value='';saveCfg();render()};
+$('#cats').onclick=e=>{const b=e.target.closest('[data-cdel]');if(!b)return;const i=+b.dataset.cdel,c=CFG.cats[i];
+  if(Object.values(TX).some(t=>t.cat===c.id)){toast(`»${c.name}« ima transakcije, zato je ni mogoče izbrisati`);return}
+  CFG.cats.splice(i,1);saveCfg();render();toast('Kategorija izbrisana',()=>{CFG.cats.splice(i,0,c);saveCfg();render()})};
+$('#reapply').onclick=()=>{let n=0;for(const t of Object.values(TX)){const a=auto(t.desc,t.amount);if(a.rule&&a.cat!==t.cat){saveTx({...t,cat:a.cat});n++}}render();toast(n?`Prerazvrščenih ${n} transakcij`:'Vse transakcije že ustrezajo pravilom')};
+
+/* ---------- demo ---------- */
+function demo(){
+  const m=month,p=shift(month,-1);
+  const rows=[[p,'01',1850,'Plača ACME d.o.o.'],[p,'03',-620,'Najemnina stanovanje'],[p,'05',-54.2,'Mercator Šiška'],[p,'09',-48.9,'Petrol Ljubljana'],[p,'14',-12.99,'Netflix'],[p,'18',-86.4,'Hofer'],[p,'22',-32,'Wolt'],[p,'27',-74.3,'Elektro Energija'],
+   [m,'01',1850,'Plača ACME d.o.o.'],[m,'02',-620,'Najemnina stanovanje'],[m,'04',-63.15,'Spar Center'],[m,'05',-9.99,'Spotify'],[m,'06',-51.2,'OMV Brnik'],[m,'07',-28.5,'Glovo'],[m,'08',-18.4,'Lekarna Ljubljana'],[m,'09',-41.7,'Lidl'],[m,'10',120,'Nakazilo Ana – koncert'],[m,'11',-89,'Zara'],[m,'12',-35.9,'Telekom Slovenije'],[m,'12',-24,'Kino Kolosej']];
+  for(const [mm,d,a,desc] of rows){const date=`${mm}-${d}`;if(date>today())continue;const t={id:rid(),date,amount:a,desc,cat:auto(desc,a).cat,src:'rocno',t:Date.now()};saveTx(t)}
+  render();toast('Dodan primer podatkov — izbrišeš ga lahko pri vsaki transakciji');
+}
+
+/* ---------- events ---------- */
+$('#prev').onclick=()=>{month=shift(month,-1);fcat='';render()};
+$('#next').onclick=()=>{month=shift(month,1);fcat='';render()};
+$('#addbtn').onclick=()=>openTx();
+for(const b of document.querySelectorAll('nav [data-v]'))b.onclick=()=>show(b.dataset.v);
+$('#q').oninput=e=>{filter=e.target.value;renderTx(monthTx(month))};
+$('#fchips').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;fcat=b.dataset.f;renderTx(monthTx(month))};
+$('#txlist').onclick=e=>{const a=e.target.closest('[data-act]');if(a){a.dataset.act==='demo'?demo():openImp();return}const r=e.target.closest('[data-id]');if(r)openTx(TX[r.dataset.id])};
+document.addEventListener('click',e=>{const b=e.target.closest('.bar[data-cat]');if(!b)return;fcat=b.dataset.cat;show('tx');renderTx(monthTx(month))});
+for(const d of document.querySelectorAll('dialog'))d.addEventListener('click',e=>{if(e.target===d)d.close()});
+document.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]')||e.target.matches('input,textarea,select'))return;if(e.key==='ArrowLeft')$('#prev').click();if(e.key==='ArrowRight')$('#next').click()});
+
+render();
+if(!Object.keys(TX).length)show('tx');
+
+/* ---------- PWA ---------- */
+function dl(name,text,type){const u=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000)}
+$('#bexp').onclick=()=>{dl(`moj-denar-${today()}.json`,JSON.stringify({app:'moj-denar',v:1,tx:TX,cfg:CFG},null,1),'application/json');LS.set('md.lastbackup',today());pstat()};
+$('#bcsv').onclick=()=>{const q=v=>'"'+String(v).replace(/"/g,'""')+'"';const rows=Object.values(TX).sort((a,b)=>a.date.localeCompare(b.date)).map(t=>[t.date,String(t.amount).replace('.',','),q(t.desc),q(cat(t.cat).name)].join(';'));dl(`moj-denar-${today()}.csv`,'﻿Datum;Znesek;Opis;Kategorija\n'+rows.join('\n'),'text/csv')};
+$('#bimp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!d.tx||!d.cfg)throw 0;const old={tx:TX,cfg:CFG};TX={...TX,...d.tx};CFG=d.cfg;LS.set('md.tx',TX);LS.set('md.cfg',CFG);render();toast(`Obnovljenih ${Object.keys(d.tx).length} transakcij`,()=>{TX=old.tx;CFG=old.cfg;LS.set('md.tx',TX);LS.set('md.cfg',CFG);render()})}catch(x){toast('Datoteka ni veljavna varnostna kopija')}e.target.value=''};
+function pstat(){const lb=LS.get('md.lastbackup');$('#pstat').textContent='Podatki so shranjeni samo na tej napravi. '+(lb?`Zadnja varnostna kopija: ${lb.split('-').reverse().join('. ')}.`:'Varnostne kopije še nisi naredil.')}
+pstat();
+let deferred=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#binstall').hidden=false});
+$('#binstall').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#binstall').hidden=true};
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!standalone)$('#ioshint').hidden=false;
+if(navigator.storage?.persist)navigator.storage.persist().then(ok=>{if(ok)$('#sync').textContent='Podatki so trajno shranjeni na tej napravi'}).catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol!=='file:'){
+  navigator.serviceWorker.register('sw.js').then(r=>{r.addEventListener('updatefound',()=>{const w=r.installing;w&&w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)toast('Na voljo je nova različica',()=>location.reload(),'Osveži')})})}).catch(()=>{});
+}
+/* deljenje besedila iz drugih aplikacij (Android: Deli → Moj denar) */
+const sp=new URLSearchParams(location.search);const shared=[sp.get('title'),sp.get('text'),sp.get('url')].filter(Boolean).join(' ');
+if(shared){history.replaceState(null,'',location.pathname);openImp();$('#itext').value=shared;readImport(shared)}
+if(sp.get('akcija')==='dodaj')openTx();
+}
+</script>
+</body>
+</html>
