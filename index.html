@@ -102,6 +102,14 @@ label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500;
 .learn{background:var(--bg);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
 .learn label{flex-direction:row;align-items:center;gap:10px;color:var(--ink)}
 .learn input[type=checkbox]{width:22px;height:22px;min-height:0;flex:none;accent-color:var(--acc)}
+.snap{display:flex;gap:10px;align-items:stretch}
+.snapbtn{flex:1;flex-direction:row;align-items:center;gap:12px;background:color-mix(in srgb,var(--in) 12%,var(--card));border:2px dashed var(--in);color:var(--ink);border-radius:20px;padding:12px 14px;cursor:pointer;min-height:64px}
+.snapbtn svg{width:32px;height:32px;color:var(--in);flex:none}
+.snapbtn span{display:flex;flex-direction:column}.snapbtn b{font:700 17px Outfit,Inter,sans-serif}.snapbtn small{font-weight:400;color:var(--mute);font-size:13px}
+.snapbtn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.snapbtn.busy{opacity:.6;pointer-events:none}
+#fimg{width:64px;border-radius:14px;object-fit:cover;flex:none}
+#fsnap:empty{display:none}
 .auto{font-size:13px;color:var(--acc);font-weight:600}
 .rule{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .rule:last-child{border:0}
@@ -117,7 +125,7 @@ label{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:500;
 #toast.show{display:flex}
 #toast button{color:var(--lime);font-weight:600}
 .sync{font-size:12px;opacity:.8}
-section[hidden]{display:none}
+[hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){.track b{transition:width .4s}}
 </style>
 </head>
@@ -183,6 +191,8 @@ section[hidden]{display:none}
 
 <dialog id="dtx"><form id="txform" method="dialog">
   <h2 id="dtitle">Nova transakcija</h2>
+  <div class="snap"><label id="fsnapbtn" class="snapbtn"><input type="file" id="fphoto" accept="image/*" capture="environment" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg><span><b>Slikaj račun</b><small>Znesek, trgovina, datum in kategorija se izpolnijo sami</small></span></label><img id="fimg" alt="Slika računa" hidden></div>
+  <p class="hint" id="fsnap" role="status"></p>
   <div class="seg"><button type="button" class="o on" data-s="-1">Odliv</button><button type="button" class="i" data-s="1">Priliv</button></div>
   <label>Znesek (€)<input id="famt" inputmode="decimal" placeholder="0,00" required autocomplete="off"></label>
   <label>Opis<input id="fdesc" placeholder="npr. Mercator Šiška" required autocomplete="off"></label>
@@ -326,7 +336,7 @@ function openTx(t){
   $('#fdesc').value=t?t.desc:'';
   $('#fdate').value=t?t.date:(month===today().slice(0,7)?today():month+'-01');
   $('#fcat').innerHTML=catOpts(t?t.cat:auto('',sign).cat,sign>0?'in':'out');
-  $('#fdel').hidden=!t;$('#learn').hidden=true;$('#fauto').textContent='';
+  $('#fdel').hidden=!t;$('#learn').hidden=true;$('#fauto').textContent='';$('#fimg').hidden=true;snapMsg('');$('.snap').hidden=!!t;
   $('#dtx').showModal();if(!t)setTimeout(()=>$('#famt').focus(),50);
 }
 function suggest(){
@@ -446,6 +456,79 @@ function demo(){
   for(const [mm,d,a,desc] of rows){const date=`${mm}-${d}`;if(date>today())continue;const t={id:rid(),date,amount:a,desc,cat:auto(desc,a).cat,src:'rocno',t:Date.now()};saveTx(t)}
   render();toast('Dodan primer podatkov — izbrišeš ga lahko pri vsaki transakciji');
 }
+
+/* ---------- slikanje računa ---------- */
+const KNOWN=['Interspar','Spar','Mercator','Hofer','Lidl','Tuš','Eurospin','Jager','dm','Müller','Petrol','OMV','MOL','Lekarna','Big Bang','Ikea','Obi','Merkur','Bauhaus','Decathlon','Zara','H&M','McDonald\'s','Lesnina','Hervis','Intersport','Kik','Pepco','Action','Tedi','Mimovrste','Eleclerc','E.Leclerc','Engrotuš','Kolosej','Hiša','Žito','Pekarna'];
+function parseReceipt(text){
+  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);
+  const amtRe=/(\d{1,3}(?:[.\s]\d{3})*[,.]\s?\d{2})(?![\d])/g;
+  const amts=l=>[...l.matchAll(amtRe)].map(m=>Math.abs(parseNum(m[1].replace(/\s(?=\d{2}$)/,'')))).filter(n=>n>0&&n<100000);
+  const bad=/ddv|osnova|gotovin|vra[cč]il|vrnjen|popust|prihran|to[cč]k|ugodnost|stopnja|neto/i;
+  const keys=[/za\s*pla[cč]ilo|za\s*pla[cč]at/i,/skupaj|vsota|total|sum/i,/znesek|pla[cč]ilo\s*s?\s*kartic|kartica|bankart|card/i];
+  let total=0;
+  for(const re of keys){
+    for(let i=0;i<lines.length&&!total;i++){if(!re.test(norm(lines[i]))&&!re.test(lines[i]))continue;if(bad.test(norm(lines[i])))continue;
+      const a=amts(lines[i]);total=a.length?a[a.length-1]:(amts(lines[i+1]||'')[0]||0)}
+    if(total)break;
+  }
+  if(!total){const all=lines.filter(l=>!bad.test(norm(l))).flatMap(amts);total=all.length?Math.max(...all):0}
+  let date='';const dm=text.match(/(\d{1,2})\s?[.\/-]\s?(\d{1,2})\s?[.\/-]\s?(20\d{2}|\d{2})(?!\d)/);
+  if(dm){const y=dm[3].length===2?'20'+dm[3]:dm[3],m=+dm[2],d=+dm[1];if(m>=1&&m<=12&&d>=1&&d<=31)date=`${y}-${pad(m)}-${pad(d)}`}
+  const nt=' '+norm(text).replace(/[^a-z0-9& ]/g,' ').replace(/\s+/g,' ')+' ';
+  let merchant=KNOWN.find(k=>nt.includes(' '+norm(k).replace(/[^a-z0-9& ]/g,' ').trim()+' '))||'';
+  if(!merchant){const r=CFG.rules.find(r=>{const k=norm(r.kw).trim();return k.length>=3&&nt.includes(' '+k)});if(r)merchant=r.kw.trim().replace(/^./,c=>c.toUpperCase())}
+  if(!merchant){const l=lines.find(l=>(l.match(/[a-zčšžćđ]/gi)||[]).length>=3&&!/ra[cč]un|dav[cč]n|blagajn|datum|[cč]as|tel|www|http|@/i.test(l))||'';
+    merchant=l.replace(/\b(d\.?\s?o\.?\s?o\.?|d\.?\s?d\.?|s\.?p\.?)\b.*$/i,'').replace(/[^\p{L}\d&' .-]/gu,'').trim().slice(0,40).toLowerCase().replace(/(^|\s)\p{L}/gu,c=>c.toUpperCase())}
+  return {merchant:merchant||'Račun',total,date,text};
+}
+async function shrink(file){
+  try{const img=await createImageBitmap(file);const k=Math.min(1,1600/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return await new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.85))}catch(e){return file}
+}
+const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('load'));document.head.append(s)});
+async function ocrReceipt(blob){
+  snapMsg('Nalagam bralnik računov … (prvič traja dlje)');
+  if(!window.Tesseract)await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js');
+  const w=await Tesseract.createWorker('slv',1,{langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/slv@1.0.0/4.0.0_best_int',logger:m=>{if(m.status==='recognizing text')snapMsg(`Berem račun … ${Math.round(m.progress*100)} %`)}});
+  try{const {data}=await w.recognize(blob);return parseReceipt(data.text||'')}finally{w.terminate()}
+}
+async function aiReceipt(s,blob){
+  snapMsg('Claude bere račun …');
+  const cats=CFG.cats.map(c=>`${c.id} = ${c.name} (${c.type==='in'?'priliv':'odliv'})`).join('\n');
+  const prompt=`Na sliki je račun ali potrdilo o plačilu. Preberi ga in vrni samo JSON brez drugega besedila:
+{"merchant": ime trgovine ali podjetja, kratko (npr. "Mercator", "Petrol"),
+ "total": skupni znesek za plačilo kot število z decimalno piko,
+ "date": datum računa v obliki YYYY-MM-DD ali "" če ga ni,
+ "category": id najprimernejše kategorije s spodnjega seznama,
+ "refund": true samo če gre za vračilo denarja kupcu, sicer false}
+Kategorije:
+${cats}`;
+  const v=await s.json(prompt,{images:[blob],modelTier:'quick'});
+  const total=Math.abs(typeof v?.total==='number'?v.total:parseNum(v?.total));
+  return {merchant:String(v?.merchant||'Račun').slice(0,60),total,date:/^\d{4}-\d{2}-\d{2}$/.test(v?.date||'')?v.date:'',ai:CFG.cats.some(c=>c.id===v?.category)?v.category:'',refund:!!v?.refund,text:''};
+}
+function snapMsg(m){$('#fsnap').textContent=m}
+let sampleNs;
+async function getSample(){if(sampleNs!==undefined)return sampleNs;sampleNs=null;try{if(window.claude?.use){const s=await claude.use('sample');if(s&&(await s.limits())?.images)sampleNs=s}}catch(e){}return sampleNs}
+$('#fphoto').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  const url=URL.createObjectURL(f);$('#fimg').src=url;$('#fimg').hidden=false;$('#fsnapbtn').classList.add('busy');
+  try{
+    const blob=await shrink(f);const s=await getSample();
+    const r=s?await aiReceipt(s,blob):await ocrReceipt(blob);
+    if(!r.total){snapMsg('Zneska nisem našel. Vpiši ga ročno.')}
+    setSign(r.refund?1:-1);
+    if(r.total)$('#famt').value=r.total.toFixed(2).replace('.',',');
+    $('#fdesc').value=r.merchant;if(r.date)$('#fdate').value=r.date;
+    let a=auto(r.merchant,-1),how='po pravilu';
+    if(!a.rule&&r.ai){a={cat:r.ai};how='predlog Claude'}
+    else if(!a.rule&&r.text){const b=auto(r.text,-1);if(b.rule){a=b}else how=''}
+    else if(!a.rule)how='';
+    $('#fcat').innerHTML=catOpts(a.cat,sign>0?'in':'out');catTouched=true;
+    $('#fauto').textContent=how;learnBox();
+    if(r.total)snapMsg(`Prebrano: ${r.merchant}, ${money(r.total)}${r.date?', '+r.date.split('-').reverse().join('. '):''}. Preveri in shrani.`);
+  }catch(x){console.error(x);snapMsg(x?.code==='rate_limited'?'Preveč zahtev naenkrat. Poskusi čez minuto.':x?.code==='not_granted'?'Branje s Claudom ni dovoljeno. Vpiši podatke ročno.':'Računa ni bilo mogoče prebrati. Preveri povezavo ali vpiši ročno.')}
+  finally{$('#fsnapbtn').classList.remove('busy')}
+};
 
 /* ---------- events ---------- */
 $('#prev').onclick=()=>{month=shift(month,-1);fcat='';render()};
