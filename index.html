@@ -326,10 +326,10 @@ function toast(m,undo,lab){$('#tmsg').textContent=m;$('#tundo').textContent=lab|
 $('#tundo').onclick=()=>{undoFn&&undoFn();$('#toast').classList.remove('show')};
 
 /* ---------- add / edit ---------- */
-let editing=null,sign=-1,catTouched=false,origCat=null;
+let editing=null,sign=-1,catTouched=false,catPicked=false,origCat=null;
 function setSign(s){sign=s;for(const b of document.querySelectorAll('.seg button'))b.classList.toggle('on',+b.dataset.s===s)}
 function openTx(t){
-  editing=t||null;catTouched=!!t;origCat=t?t.cat:null;
+  editing=t||null;catTouched=!!t;catPicked=false;origCat=t?t.cat:null;
   $('#dtitle').textContent=t?'Uredi transakcijo':'Nova transakcija';
   setSign(t?Math.sign(t.amount)||-1:-1);
   $('#famt').value=t?String(Math.abs(t.amount).toFixed(2)).replace('.',','):'';
@@ -351,7 +351,7 @@ function learnBox(){
 }
 for(const b of document.querySelectorAll('.seg button'))b.onclick=()=>{setSign(+b.dataset.s);if(!catTouched)suggest();else $('#fcat').innerHTML=catOpts($('#fcat').value,sign>0?'in':'out')};
 $('#fdesc').oninput=()=>{suggest();if(catTouched)learnBox()};
-$('#fcat').onchange=()=>{catTouched=true;$('#fauto').textContent='';learnBox()};
+$('#fcat').onchange=()=>{catTouched=true;catPicked=true;$('#fauto').textContent='';learnBox()};
 $('#lkw').oninput=e=>e.target.dataset.touched='1';
 $('#fcancel').onclick=()=>$('#dtx').close();
 $('#fdel').onclick=()=>{const t=editing;delTx(t.id);$('#dtx').close();render();toast('Transakcija izbrisana',()=>{saveTx(t);render()})};
@@ -359,6 +359,8 @@ $('#txform').onsubmit=e=>{
   e.preventDefault();
   const amt=parseNum($('#famt').value);if(!amt){$('#famt').focus();return}
   const t={...(editing||{}),id:editing?editing.id:rid(),date:$('#fdate').value||today(),amount:Math.abs(amt)*sign,desc:$('#fdesc').value.trim(),cat:$('#fcat').value,src:editing?.src||'rocno',t:editing?.t||Date.now()};
+  // ročno izbrana kategorija (ki ni samodejni predlog) ostane ob »Ponovno razvrsti vse«
+  if(catPicked&&t.cat!==origCat)t.man=t.cat!==auto(t.desc,t.amount).cat;
   if(!$('#learn').hidden&&$('#lon').checked&&$('#lkw').value.trim()){CFG.rules.unshift({id:rid(),kw:$('#lkw').value.trim(),cat:t.cat});saveCfg();toast(`Novo pravilo: »${$('#lkw').value.trim()}« → ${cat(t.cat).name}`)}
   saveTx(t);$('#dtx').close();delete $('#lkw').dataset.touched;
   if(t.date.slice(0,7)!==month)month=t.date.slice(0,7);
@@ -423,21 +425,46 @@ function fromLines(text){
   }
   return out;
 }
-let pending=[];
+let pending=[],matched=[];
+const DAY=864e5,ddiff=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/DAY;
 function readImport(text){
-  const list=(fromCsv(text)||fromLines(text)).map(t=>{const id='h'+hash(t.date+'|'+t.amount+'|'+norm(t.desc));return {...t,id,cat:auto(t.desc,t.amount).cat,src:'uvoz',t:Date.now()}});
-  const seen=new Set();pending=list.filter(t=>!TX[t.id]&&!seen.has(t.id)&&seen.add(t.id));
-  const dup=list.length-pending.length,ruled=pending.filter(t=>auto(t.desc,t.amount).rule).length;
-  $('#istat').textContent=list.length?`Najdenih ${list.length} transakcij, ${pending.length} novih${dup?`, ${dup} že obstaja`:''}. Po pravilih razvrščenih: ${ruled}, ostale gredo v »Ostalo« ali »Drugi prilivi«.`:'Ni bilo mogoče prebrati nobene transakcije. Preveri, ali ima datoteka stolpce z datumom in zneskom.';
-  $('#iprev').hidden=!pending.length;$('#igo').hidden=!pending.length;$('#igo').textContent=`Uvozi ${pending.length}`;
-  $('#iprev').innerHTML=pending.slice(0,60).map(t=>{const c=cat(t.cat);return `<div class="row"><span class="dot" style="background:${esc(c.color)}">${esc(c.name[0])}</span><span class="d"><b>${esc(t.desc)}</b><small>${esc(t.date.split('-').reverse().join('. '))} · ${esc(c.name)}</small></span><span class="a ${t.amount>0?'p':''}">${money(t.amount)}</span></div>`}).join('');
+  // ID = datum|znesek|opis + zaporedna številka ponovitve v datoteki, da se enake transakcije istega dne ne izgubijo.
+  // Prva ponovitev ima enak ID kot prej, zato so starejši uvozi še vedno prepoznani.
+  const occ={};
+  const list=(fromCsv(text)||fromLines(text)).map(t=>{const k=t.date+'|'+t.amount+'|'+norm(t.desc),n=occ[k]=(occ[k]||0)+1;return {...t,id:'h'+hash(n>1?k+'|'+n:k),cat:auto(t.desc,t.amount).cat,src:'uvoz',t:Date.now()}});
+  const all=Object.values(TX),known=new Set(Object.keys(TX));
+  for(const t of all)for(const i of t.imp||[])known.add(i);
+  // ročni vnosi (tudi slikani računi), ki še niso povezani z nobeno uvoženo vrstico
+  const free=all.filter(t=>t.src!=='uvoz'&&!(t.imp&&t.imp.length));const used=new Set();
+  pending=[];matched=[];let dup=0;
+  for(const t of list){
+    if(known.has(t.id)){dup++;continue}
+    let best=null,bd=4;
+    for(const m of free){if(used.has(m.id)||Math.round(m.amount*100)!==Math.round(t.amount*100))continue;const d=ddiff(m.date,t.date);if(d<bd){bd=d;best=m}}
+    if(best){used.add(best.id);matched.push({t,m:best,force:false})}else pending.push(t);
+  }
+  const ruled=pending.filter(t=>auto(t.desc,t.amount).rule).length;
+  $('#istat').textContent=list.length?`Najdenih ${list.length} transakcij, ${pending.length} novih${dup?`, ${dup} že uvoženih`:''}${matched.length?`, ${matched.length} verjetno že vnesenih ročno`:''}. Po pravilih razvrščenih: ${ruled}, ostale gredo v »Ostalo« ali »Drugi prilivi«.`:'Ni bilo mogoče prebrati nobene transakcije. Preveri, ali ima datoteka stolpce z datumom in zneskom.';
+  const row=t=>{const c=cat(t.cat);return `<div class="row"><span class="dot" style="background:${esc(c.color)}">${esc(c.name[0])}</span><span class="d"><b>${esc(t.desc)}</b><small>${esc(t.date.split('-').reverse().join('. '))} · ${esc(c.name)}</small></span><span class="a ${t.amount>0?'p':''}">${money(t.amount)}</span></div>`};
+  let h=pending.slice(0,60).map(row).join('');
+  if(matched.length)h+=`<p class="hint" style="margin:12px 4px 0">Verjetno že vneseno ročno (enak znesek, datum ±3 dni). Te ne bodo uvožene, ročni vnos pa se zapomni, da se ob naslednjem uvozu spet prepozna. Če gre za drugo transakcijo, označi »vseeno uvozi«.</p>`+matched.map(({t,m},i)=>`<div class="row"><span class="dot" style="background:${esc(cat(m.cat).color)}">${esc(cat(m.cat).name[0])}</span><span class="d"><b>${esc(t.desc)}</b><small>${esc(t.date.split('-').reverse().join('. '))} · ročno: ${esc(m.desc||'brez opisa')}, ${esc(m.date.split('-').reverse().join('. '))}</small><label style="display:flex;gap:6px;align-items:center;font-size:13px;margin-top:4px"><input type="checkbox" data-force="${i}"> vseeno uvozi</label></span><span class="a ${t.amount>0?'p':''}">${money(t.amount)}</span></div>`).join('');
+  $('#iprev').innerHTML=h;$('#iprev').hidden=!(pending.length||matched.length);
+  igoLabel();
 }
+function igoLabel(){const n=pending.length+matched.filter(x=>x.force).length;$('#igo').hidden=!(pending.length||matched.length);$('#igo').textContent=n?`Uvozi ${n}`:'Shrani povezave';}
+$('#iprev').onchange=e=>{const i=e.target.dataset.force;if(i===undefined)return;matched[+i].force=e.target.checked;igoLabel()};
 $('#imp').onclick=()=>openImp();
 function openImp(){$('#itext').value='';$('#ifile').value='';$('#istat').textContent='';$('#iprev').hidden=true;$('#igo').hidden=true;$('#dimp').showModal()}
 $('#ifile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);if(t.includes(String.fromCharCode(65533)))t=new TextDecoder('windows-1250').decode(buf);readImport(t)};
 $('#iread').onclick=()=>readImport($('#itext').value);
 $('#icancel').onclick=()=>$('#dimp').close();
-$('#igo').onclick=()=>{const n=pending.length;for(const t of pending)saveTx(t);const ms=pending.map(t=>t.date.slice(0,7)).sort();if(ms.length)month=ms[ms.length-1];pending=[];$('#dimp').close();render();show('tx');toast(`Uvoženih ${n} transakcij`)};
+$('#igo').onclick=()=>{
+  const add=[...pending,...matched.filter(x=>x.force).map(x=>x.t)],linked=matched.filter(x=>!x.force);
+  for(const t of add)saveTx(t);
+  for(const {t,m} of linked)saveTx({...m,imp:[...(m.imp||[]),t.id]});
+  const ms=add.map(t=>t.date.slice(0,7)).sort();if(ms.length)month=ms[ms.length-1];pending=[];matched=[];$('#dimp').close();render();show('tx');
+  toast(`Uvoženih ${add.length} transakcij`+(linked.length?`, ${linked.length} povezanih z ročnimi vnosi`:''));
+};
 
 /* ---------- rules & categories ---------- */
 $('#ruleform').onsubmit=e=>{e.preventDefault();const kw=$('#rkw').value.trim();if(!kw)return;CFG.rules.unshift({id:rid(),kw,cat:$('#rcat').value});$('#rkw').value='';saveCfg();renderRules()};
@@ -446,7 +473,9 @@ $('#catform').onsubmit=e=>{e.preventDefault();const name=$('#cname').value.trim(
 $('#cats').onclick=e=>{const b=e.target.closest('[data-cdel]');if(!b)return;const i=+b.dataset.cdel,c=CFG.cats[i];
   if(Object.values(TX).some(t=>t.cat===c.id)){toast(`»${c.name}« ima transakcije, zato je ni mogoče izbrisati`);return}
   CFG.cats.splice(i,1);saveCfg();render();toast('Kategorija izbrisana',()=>{CFG.cats.splice(i,0,c);saveCfg();render()})};
-$('#reapply').onclick=()=>{let n=0;for(const t of Object.values(TX)){const a=auto(t.desc,t.amount);if(a.rule&&a.cat!==t.cat){saveTx({...t,cat:a.cat});n++}}render();toast(n?`Prerazvrščenih ${n} transakcij`:'Vse transakcije že ustrezajo pravilom')};
+$('#reapply').onclick=()=>{let n=0,kept=0;const before=[];
+  for(const t of Object.values(TX)){const a=auto(t.desc,t.amount);if(!a.rule||a.cat===t.cat)continue;if(t.man){kept++;continue}before.push(t);saveTx({...t,cat:a.cat});n++}
+  render();toast((n?`Prerazvrščenih ${n} transakcij`:'Vse transakcije že ustrezajo pravilom')+(kept?`, ${kept} ročno popravljenih ohranjenih`:''),n?()=>{for(const t of before)saveTx(t);render()}:null)};
 
 /* ---------- demo ---------- */
 function demo(){
